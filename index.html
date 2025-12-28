@@ -1,0 +1,674 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>外卖模拟器 v3.7 - 切水果爽快版</title>
+    <link href="https://fonts.googleapis.com/css2?family=Silkscreen&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=ZCOOL+KuaiLe&display=swap" rel="stylesheet">
+    
+    <style>
+        /* --- 基础样式 --- */
+        body { 
+            margin: 0; background: #222; overflow: hidden; 
+            display: flex; justify-content: center; align-items: center; height: 100vh; 
+            user-select: none; font-family: "Microsoft YaHei", sans-serif;
+        }
+        
+        #game-container { 
+            position: relative; width: 800px; height: 450px; background: #000; 
+            box-shadow: 0 0 40px rgba(0,0,0,0.6); 
+            border-radius: 12px; overflow: hidden; 
+            cursor: default;
+        }
+        
+        /* 游戏时隐藏鼠标，用刀光 */
+        .game-cursor { cursor: none !important; }
+
+        canvas { display: block; width: 100%; height: 100%; image-rendering: pixelated; }
+        .hidden { display: none !important; }
+
+        /* Loading */
+        #loading-screen { 
+            position: absolute; top:0; left:0; width:100%; height:100%; 
+            background: #333; color: #FFD700; display:flex; flex-direction: column; justify-content:center; align-items:center; 
+            z-index: 100; transition: opacity 0.5s; font-family: 'Silkscreen', cursive; image-rendering: pixelated;
+        }
+        .pixel-progress-track { width: 300px; height: 24px; background: #222; border: 4px solid #555; padding: 2px; margin-top: 20px; }
+        #loading-fill { height: 100%; width: 0%; background: #FFD700; transition: width 0.1s; }
+        
+        /* 封面 */
+        #start-screen { 
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%; z-index: 60; 
+            background-repeat: no-repeat; background-size: cover; background-position: center; 
+            display: flex; flex-direction: column; align-items: center; justify-content: flex-start; padding-top: 60px;
+        }
+        #game-title { width: 450px; margin-bottom: 180px; animation: float 3s ease-in-out infinite; filter: drop-shadow(0 5px 5px rgba(0,0,0,0.3)); z-index: 63; position: relative; }
+        #start-btn-img { width: 200px; cursor: pointer; transition: transform 0.1s; filter: drop-shadow(0 5px 5px rgba(0,0,0,0.3)); z-index: 63; position: relative; }
+        #start-btn-img:hover { transform: scale(1.05); filter: brightness(1.1); }
+        #cover-hero { position: absolute; bottom: 100px; left: 50%; transform: translateX(-50%); width: 180px; z-index: 62; image-rendering: pixelated; animation: breathe 2s ease-in-out infinite alternate; }
+        
+        /* 视频 */
+        #video-layer {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background: #000; z-index: 80; display: flex; justify-content: center; align-items: center;
+            opacity: 0; transition: opacity 1.5s ease-in-out; 
+        }
+        video { width: 100%; height: 100%; object-fit: cover; }
+        #skip-hint {
+            position: absolute; bottom: 30px; right: 30px;
+            color: rgba(255,255,255,0.9); font-size: 14px; font-family: 'ZCOOL KuaiLe', sans-serif;
+            background: rgba(0, 0, 0, 0.6); padding: 8px 16px; border-radius: 20px;
+            border: 1px solid rgba(255,255,255,0.2); animation: pulse 2s infinite alternate; cursor: pointer;
+        }
+
+        /* UI */
+        #ui-layer { position: absolute; top: 15px; right: 15px; z-index: 20; pointer-events: none; display: flex; gap: 10px; }
+        .hud-box { 
+            background: rgba(255, 255, 255, 0.9); color: #333; 
+            padding: 8px 15px; border-radius: 20px; font-weight: bold; font-size: 14px; 
+            box-shadow: 0 2px 5px rgba(0,0,0,0.1); display: flex; align-items: center; 
+            font-family: 'Silkscreen', sans-serif; 
+        }
+        .urgent { color: red !important; border: 2px solid red; animation: pulse 0.5s infinite; }
+        #mission-toast { position: absolute; top: 15px; left: 15px; background: rgba(0,0,0,0.6); border-left: 4px solid #FFD700; color: #fff; padding: 8px 15px; border-radius: 4px; z-index: 20; font-size: 14px; font-family: 'ZCOOL KuaiLe', sans-serif; }
+        
+        /* 对话框 */
+        #dialog { 
+            position: absolute; bottom: 25px; left: 50%; transform: translateX(-50%); width: 700px; 
+            background: rgba(255, 255, 255, 0.95); border-radius: 12px; padding: 20px 30px; 
+            display: none; z-index: 50; box-shadow: 0 5px 20px rgba(0,0,0,0.2); color: #333; font-family: 'ZCOOL KuaiLe', sans-serif; 
+        }
+        #speaker { position: absolute; top: -15px; left: 20px; background: #FFD700; color: #333; padding: 5px 15px; font-size: 14px; font-weight: bold; border-radius: 20px; box-shadow: 0 2px 5px rgba(0,0,0,0.1); }
+        #text { font-size: 16px; line-height: 1.6; min-height: 50px; margin-top: 5px; }
+        #dialog-hint { text-align: right; font-size: 12px; color: #999; margin-top: 5px; }
+
+        @keyframes breathe { from { transform: translateX(-50%) scale(1); } to { transform: translateX(-50%) scale(1.02); } }
+        @keyframes float { 0% { transform: translateY(0px); } 50% { transform: translateY(-10px); } 100% { transform: translateY(0px); } }
+        @keyframes pulse { from { opacity: 0.7; transform: scale(1); } to { opacity: 1; transform: scale(1.05); } }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <div id="loading-screen">
+        <h2 style="margin-bottom: 10px; letter-spacing: 2px;">LOADING...</h2>
+        <div class="pixel-progress-track"><div id="loading-fill"></div></div>
+        <p id="loading-text" style="margin-top: 10px; font-size: 14px;">0%</p>
+    </div>
+
+    <div id="start-screen" class="hidden">
+        <img id="game-title" alt="外卖模拟器">
+        <img id="cover-hero" alt="主角">
+        <img id="start-btn-img" alt="开始游戏" onclick="playIntro()">
+    </div>
+
+    <div id="video-layer" class="hidden">
+        <video id="intro-video"><source src="assets/intro.mp4" type="video/mp4"></video>
+        <div id="skip-hint" onclick="skipVideoManual()">按 [空格] 跳过动画</div>
+    </div>
+
+    <canvas id="gameCanvas" width="800" height="450"></canvas>
+
+    <div id="ui-layer" class="hidden">
+        <div class="hud-box" id="timer-box">⏰ <span id="timer" style="margin-left:5px">--:--</span></div>
+        <div class="hud-box">💰 <span id="money" style="margin-left:5px">0</span></div>
+    </div>
+    <div id="mission-toast" class="hidden">📦 任务: <span id="mission">准备出发</span></div>
+    
+    <div id="dialog">
+        <div id="speaker">系统</div>
+        <div id="text">...</div>
+        <div id="dialog-hint">按 [空格] 继续</div>
+    </div>
+</div>
+
+<script>
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    const container = document.getElementById('game-container');
+
+    // --- 核心配置 ---
+    const DESIGN_WIDTH = 1440; const GAME_WIDTH = 800; const EXPORT_FACTOR = 4; const SCALE = ((GAME_WIDTH / DESIGN_WIDTH) / EXPORT_FACTOR) * 0.8; 
+    const OBJECT_SPACING = 15; let MAP_LIMIT = 5000; const BUILDING_Y_BASE = 390; const PLAYER_Y_BASE = 420;   
+
+    const assetSources = {
+        bg_start: 'assets/UI/bg_start.png', title: 'assets/UI/title.png', button: 'assets/UI/button.png', me1: 'assets/UI/me1.png',
+        sky: 'assets/bg/sky.png', cloud: 'assets/bg/cloud.png', street: 'assets/ground/street_long.png',
+        home: 'assets/buildings/home.png', mart: 'assets/buildings/mart.png', claw_shop: 'assets/buildings/claw_shop.png',
+        chicken: 'assets/buildings/chicken.png', couple_home: 'assets/buildings/couple_home.png', flower_shop: 'assets/buildings/flower_shop.png',
+        community: 'assets/buildings/community.png', superbowl: 'assets/buildings/superbowl.png',
+        tree_1: 'assets/props/tree_1.png', tree_2: 'assets/props/tree_2.png', tree_3: 'assets/props/tree_3.png',
+        bush: 'assets/props/bush.png', lamp: 'assets/props/lamp.png', flowers: 'assets/props/flowers.png'
+    };
+
+    const streetObjects = [
+        { id: 'lamp', type: 'prop' }, { id: 'home', type: 'building' }, { id: 'tree_1', type: 'prop' },
+        { id: 'flowers', type: 'prop' }, { id: 'mart', type: 'building' }, { id: 'bush', type: 'prop' },
+        { id: 'lamp', type: 'prop' }, { id: 'claw_shop', type: 'building' }, { id: 'tree_2', type: 'prop' },
+        { id: 'chicken', type: 'building' }, { id: 'lamp', type: 'prop' }, { id: 'couple_home', type: 'building' },
+        { id: 'flowers', type: 'prop' }, { id: 'superbowl', type: 'building' }, { id: 'lamp', type: 'prop' },
+        { id: 'flower_shop', type: 'building' }, { id: 'tree_3', type: 'prop' }, { id: 'community', type: 'building' }, { id: 'lamp', type: 'prop' },
+    ];
+
+    const assets = {};
+    let assetsLoaded = 0;
+    let gameState = 'LOADING'; 
+    let player = { x: 100, y: 280, speed: 9 }; 
+    let cameraX = 0;
+    let keys = {};
+    let mouseX = 0;
+    let mouseY = 0;
+    let missionStage = 0;
+    let money = 0;
+    let cloudOffset = 0;
+    let lastGameState = 'ROAM'; 
+
+    const TIME_SCALE = 10; 
+    const REAL_TIME_LIMIT_1 = 180; 
+    const REAL_TIME_LIMIT_2 = 300; 
+    let timeLeftReal = 0; 
+    let isDelivering = false; 
+    let currentTotalTime = 0;
+
+    let dialogueQueue = [];
+    let dialogueIndex = 0;
+    let dialogueCallback = null;
+
+    let clawGame = { state: 'IDLE', clawX: 400, clawY: 50, clawDir: 2, dropSpeed: 5, prizeX: 0, prizeW: 60, attempts: 0, prizes: [], grabbedItem: null };
+    
+    // --- 切水果变量 (爽快版) ---
+    let slicerGame = {
+        timeLeft: 60, // 改为60秒
+        score: 0,
+        objects: [], 
+        trail: [],
+        spawnTimer: 0,
+        difficulty: 1,
+        particles: [] 
+    };
+
+    function loadAssets() {
+        const total = Object.keys(assetSources).length;
+        for (let key in assetSources) {
+            const img = new Image();
+            img.src = assetSources[key];
+            img.onload = () => { assetsLoaded++; checkLoadComplete(total); };
+            img.onerror = () => { console.warn("⚠️ " + assetSources[key]); assetsLoaded++; checkLoadComplete(total); };
+            assets[key] = img;
+        }
+    }
+    function checkLoadComplete(total) {
+        const percentage = Math.floor((assetsLoaded / total) * 100);
+        document.getElementById('loading-fill').style.width = percentage + '%';
+        document.getElementById('loading-text').innerText = percentage + '%';
+        if (assetsLoaded >= total) {
+            layoutScene(); 
+            setTimeout(() => {
+                 document.getElementById('loading-screen').style.opacity = 0;
+                 setTimeout(() => {
+                     document.getElementById('loading-screen').classList.add('hidden');
+                     initStartScreen();
+                 }, 500);
+            }, 800);
+        }
+    }
+
+    function layoutScene() {
+        let currentX = 50; 
+        streetObjects.forEach(obj => {
+            let img = assets[obj.id];
+            let actualW = (img && img.complete && img.naturalWidth > 0) ? img.naturalWidth * SCALE : 150;
+            obj.x = currentX;
+            obj.w = actualW;
+            obj.h = (img && img.complete && img.naturalHeight > 0) ? img.naturalHeight * SCALE : 150;
+            currentX += actualW + OBJECT_SPACING; 
+        });
+        MAP_LIMIT = currentX + 800; 
+    }
+
+    function initStartScreen() {
+        const startScreen = document.getElementById('start-screen');
+        startScreen.classList.remove('hidden');
+        if (assets.bg_start) startScreen.style.backgroundImage = `url('${assets.bg_start.src}')`;
+        if (assets.title) document.getElementById('game-title').src = assets.title.src;
+        if (assets.button) document.getElementById('start-btn-img').src = assets.button.src;
+        if (assets.me1) document.getElementById('cover-hero').src = assets.me1.src;
+    }
+
+    window.playIntro = function() {
+        document.getElementById('start-screen').style.opacity = 0;
+        setTimeout(() => { document.getElementById('start-screen').classList.add('hidden'); }, 1000);
+        const videoLayer = document.getElementById('video-layer');
+        const video = document.getElementById('intro-video');
+        videoLayer.classList.remove('hidden');
+        void videoLayer.offsetWidth; 
+        videoLayer.style.opacity = 1; 
+        gameState = 'INTRO';
+        video.play().catch(e => { startGame(); });
+        video.onended = () => { finishIntro(); };
+        window.addEventListener('keydown', skipVideo);
+    }
+    function finishIntro() {
+        const videoLayer = document.getElementById('video-layer');
+        videoLayer.style.opacity = 0; 
+        setTimeout(startGame, 1500);
+    }
+    function skipVideo(e) {
+        if(e.code === 'Space' && gameState === 'INTRO') window.skipVideoManual();
+    }
+    window.skipVideoManual = function() {
+        if(gameState !== 'INTRO') return;
+        const video = document.getElementById('intro-video');
+        video.pause();
+        window.removeEventListener('keydown', skipVideo);
+        document.getElementById('video-layer').classList.add('hidden');
+        startGame();
+    }
+
+    window.startGame = function() {
+        document.getElementById('video-layer').classList.add('hidden');
+        document.getElementById('ui-layer').classList.remove('hidden');
+        document.getElementById('mission-toast').classList.remove('hidden');
+        
+        gameState = 'ROAM';
+        missionStage = 1;
+        updateUI();
+        
+        isDelivering = true;
+        timeLeftReal = REAL_TIME_LIMIT_1;
+        currentTotalTime = REAL_TIME_LIMIT_1;
+
+        startConversation([
+            {who: "手机", text: "叮！您已接到新的订单！\n百货大楼的小A预定了老乡鸡的午餐。"},
+            {who: "系统", text: "限时30分钟(游戏时间)送达，越快小费越高！\n新的一天开始了，为了好评，加油！"},
+            {who: "提示", text: "按A/D移动，空格交互。\n请留意建筑头顶的▼标记。"}
+        ]);
+        
+        gameLoop();
+    }
+
+    window.addEventListener('keydown', e => { keys[e.code] = true; if (e.code === 'Space') handleInteraction(); });
+    window.addEventListener('keyup', e => keys[e.code] = false);
+    
+    container.addEventListener('mousemove', e => {
+        const rect = container.getBoundingClientRect();
+        mouseX = e.clientX - rect.left;
+        mouseY = e.clientY - rect.top;
+        
+        // 记录切水果的轨迹
+        if (gameState === 'MINIGAME_COOK') {
+            slicerGame.trail.push({x: mouseX, y: mouseY, life: 10});
+        }
+    });
+    
+    container.addEventListener('click', e => {
+        if (gameState === 'MINIGAME_CLAW' && clawGame.state === 'IDLE') {
+            money -= 2; updateUI(); clawGame.state = 'DROPPING';
+        }
+    });
+
+    function gameLoop() {
+        if (gameState === 'ROAM') updateRoam(); 
+        else if (gameState === 'MINIGAME_CLAW') updateClaw(); 
+        else if (gameState === 'MINIGAME_COOK') updateSlicer();
+        
+        updateTimer();
+        draw(); 
+        requestAnimationFrame(gameLoop);
+    }
+
+    function updateTimer() {
+        if (isDelivering && (gameState === 'ROAM' || gameState === 'MINIGAME_CLAW')) {
+            timeLeftReal -= 1/60; 
+            if (timeLeftReal <= 0) timeLeftReal = 0;
+        }
+        let timeLeftGame = Math.floor(timeLeftReal * TIME_SCALE);
+        let min = Math.floor(timeLeftGame / 60);
+        let sec = timeLeftGame % 60;
+        document.getElementById('timer').innerText = (min<10?"0"+min:min) + ":" + (sec<10?"0"+sec:sec);
+        const timerBox = document.getElementById('timer-box');
+        if (timeLeftReal > 0 && timeLeftReal < 30) timerBox.classList.add('urgent'); else timerBox.classList.remove('urgent');
+    }
+
+    function updateRoam() { if (keys['KeyD']) player.x += player.speed; if (keys['KeyA']) player.x -= player.speed; if (player.x < 0) player.x = 0; if (player.x > MAP_LIMIT) player.x = MAP_LIMIT; cameraX = player.x - 350; if (cameraX < 0) cameraX = 0; if (cameraX > MAP_LIMIT - 800) cameraX = MAP_LIMIT - 800; cloudOffset += 0.3; }
+
+    function startConversation(lines, callback) {
+        dialogueQueue = lines;
+        dialogueIndex = 0;
+        dialogueCallback = callback;
+        gameState = 'DIALOG'; // 对话期间暂停移动
+        document.getElementById('dialog').style.display = 'block';
+        showCurrentLine();
+    }
+
+    function showCurrentLine() {
+        if (dialogueIndex >= dialogueQueue.length) {
+            document.getElementById('dialog').style.display = 'none';
+            if (dialogueCallback === 'WAIT_FOR_CALL') {
+                gameState = 'ROAM';
+                setTimeout(triggerLittleBCall, 2000); 
+            } else if (dialogueCallback === 'ENTER_CLAW_GAME') {
+                gameState = 'MINIGAME_CLAW';
+                initClawGame();
+            } else if (dialogueCallback === 'ENTER_SLICER_GAME') {
+                gameState = 'MINIGAME_COOK';
+                initSlicerGame();
+            } else {
+                gameState = lastGameState;
+            }
+            return;
+        }
+        const line = dialogueQueue[dialogueIndex];
+        document.getElementById('speaker').innerText = line.who;
+        document.getElementById('text').innerText = line.text;
+    }
+
+    function handleInteraction() {
+        if (gameState === 'DIALOG') {
+            dialogueIndex++;
+            showCurrentLine();
+            return;
+        }
+        if (gameState === 'MINIGAME_CLAW') return; 
+        if (gameState === 'MINIGAME_COOK') return;
+        
+        const target = streetObjects.find(obj => { if(obj.type !== 'building') return false; let actualW = obj.w || 150; let playerCenterX = player.x + (assets.me1 ? 40 : 25); let targetCenterX = obj.x + actualW/2; return Math.abs(playerCenterX - targetCenterX) < actualW/2 + 30; });
+        if (target) handleEvent(target.id);
+    }
+
+    // --- 剧情逻辑 ---
+    function handleEvent(id) {
+        lastGameState = 'ROAM';
+        
+        if (id === 'chicken' && missionStage === 1) { 
+            startConversation([
+                {who: "主角", text: "老板，取餐！"},
+                {who: "店员", text: "来了！这是小A预定的午餐。"},
+                {who: "店员", text: "趁热送去【超市】，别洒了啊！"}
+            ]);
+            missionStage = 2; updateUI(); 
+        }
+        else if (id === 'mart' && missionStage === 2) { 
+            isDelivering = false;
+            let timeRatio = timeLeftReal / currentTotalTime; if(timeRatio<0)timeRatio=0;
+            let tip = Math.floor(10 * timeRatio);
+            money += (10 + tip);
+            startConversation([
+                {who: "主角", text: "您好，您的外卖到了！"},
+                {who: "小A", text: `哇！这么快？不愧是单王！(获得10元 + 小费${tip}元)`},
+                {who: "主角", text: "那是，我可是专业的。"},
+                {who: "小A", text: "给你个好评！"},
+                {who: "主角", text: "谢了！（叮！您有新的订单）我先去忙了。"}
+            ], 'WAIT_FOR_CALL');
+            missionStage = 3; updateUI();
+        }
+        else if (id === 'flower_shop' && missionStage === 3) { 
+            startConversation([
+                {who: "花店老板", text: "来取花啊？小B不是说还有一个玩偶要一起包装吗？"},
+                {who: "主角", text: "是啊，所以我还得去给他抓娃娃呢..."},
+                {who: "花店老板", text: "哈哈，那你加油吧。我把包装盒给你，去找【娃娃机店】吧。"}
+            ]);
+            missionStage = 4; updateUI(); 
+        }
+        else if (id === 'claw_shop' && missionStage === 4) { 
+            startConversation(
+                [{who: "主角", text: "就是这台机器... 听说很难抓。为了好评，拼了！(点击鼠标抓取)"}],
+                'ENTER_CLAW_GAME' 
+            );
+        }
+        else if (id === 'couple_home' && missionStage === 5) { 
+            isDelivering = false; money += 20; 
+            startConversation([
+                {who: "主角", text: "您好，您的鲜花和玩偶到了。"},
+                {who: "小B女友", text: "天哪！真的是那个限量版小熊！"},
+                {who: "小B女友", text: "你也太厉害了！我还以为你昨天和我吹牛呢！真是你抓到的吗？"},
+                {who: "小B", text: "(疯狂暗示) 咳咳...那当然，为了你练了好久呢。"},
+                {who: "主角", text: "(明白) 是啊是啊，就这么一个，只有高手才能做得到。"},
+                {who: "小B", text: "(悄悄对你说) 谢了！五星好评已给！"}
+            ]);
+            missionStage = 6; updateUI(); 
+        }
+        else if (id === 'superbowl' && missionStage === 6) { 
+            startConversation([
+                {who: "店长", text: "你是来取餐的骑手？"},
+                {who: "主角", text: "对，取餐号..."},
+                {who: "店长", text: "哎呀别管取餐号了，后厨炸了！帮我切完这堆水果，这单我给你双倍运费！"},
+                {who: "主角", text: "我是送外卖的，不是切墩的..."},
+                {who: "店长", text: "三倍！(60秒体感切水果挑战)"},
+                {who: "主角", text: "刀来！"}
+            ], 'ENTER_SLICER_GAME');
+        }
+        else if (id === 'community' && missionStage === 8) { 
+            showSimpleDialog("系统", "今日任务圆满完成！外卖单王，名不虚传！"); missionStage = 9; updateUI(); 
+        }
+    }
+
+    function triggerLittleBCall() {
+        money += 20; document.getElementById('money').innerText = money; 
+        startConversation([
+            {who: "手机", text: "叮！(您收到一笔20元的转账)"},
+            {who: "小B (语音)", text: "江湖救急！我是小B！"},
+            {who: "小B (语音)", text: "我在花店订了花，但我女朋友想要娃娃机那个限量玩偶很久了，我跟她说我昨天已经拿下了..."},
+            {who: "小B (语音)", text: "但我抓不到啊！那20块是辛苦费，帮我取花+抓玩偶，送到我家！"},
+            {who: "小B (语音)", text: "PS：千万别说是我求你的，我要面子！拜托了！"},
+            {who: "主角", text: "行吧，为了好评，拼了！(接单：限时50分钟)"}
+        ]);
+        missionStage = 3; updateUI();
+        isDelivering = true; timeLeftReal = REAL_TIME_LIMIT_2; currentTotalTime = REAL_TIME_LIMIT_2;
+    }
+
+    function showSimpleDialog(who, text) { startConversation([{who: who, text: text}]); }
+    
+    // --- 娃娃机逻辑 ---
+    function initClawGame() {
+        document.getElementById('dialog').style.display = 'none'; 
+        container.classList.add('claw-cursor'); 
+        clawGame = { clawX: 400, clawY: 50, state: 'IDLE', attempts: 0, grabbedItem: null, prizes: [] };
+        for(let i=0; i<8; i++) {
+            clawGame.prizes.push({
+                x: Math.random() * 700 + 50, y: 380,
+                type: i===0 ? '🧸' : ['📦','💎','🤖','💊'][Math.floor(Math.random()*4)],
+                speed: (Math.random() - 0.5) * 5 
+            });
+        }
+    }
+    function updateClaw() {
+        clawGame.prizes.forEach(p => { 
+            if (p !== clawGame.grabbedItem) { 
+                p.x += p.speed; 
+                if (p.x < 60 || p.x > 740) p.speed *= -1; 
+            } 
+        });
+        if (clawGame.state === 'IDLE') { clawGame.clawX = mouseX; if (clawGame.clawX < 60) clawGame.clawX = 60; if (clawGame.clawX > 740) clawGame.clawX = 740; }
+        else if (clawGame.state === 'DROPPING') { clawGame.clawY += 5; if (clawGame.clawY >= 370) clawGame.state = 'GRABBING'; }
+        else if (clawGame.state === 'GRABBING') { if (!clawGame.grabbedItem) { let hit = clawGame.prizes.find(p => Math.abs(p.x - clawGame.clawX) < 25); if (hit) clawGame.grabbedItem = hit; } setTimeout(() => { clawGame.state = 'RETURNING'; }, 500); }
+        else if (clawGame.state === 'RETURNING') { clawGame.clawY -= 5; if (clawGame.grabbedItem) { clawGame.grabbedItem.x = clawGame.clawX; clawGame.grabbedItem.y = clawGame.clawY + 30; } if (clawGame.clawY <= 50) { clawGame.attempts++; if (clawGame.grabbedItem) { if (clawGame.grabbedItem.type === '🧸') { container.classList.remove('claw-cursor'); startConversation([{who:'系统', text:'恭喜！抓到了小熊！'}, {who:'主角', text:'太棒了，这下能交差了。送去【情侣家】！'}]); lastGameState='ROAM'; missionStage = 5; } else { showSimpleDialog('系统', `抓到了 ${clawGame.grabbedItem.type}，但不是小熊... 再试一次！(-2元)`); clawGame.prizes = clawGame.prizes.filter(p => p !== clawGame.grabbedItem); clawGame.grabbedItem = null; clawGame.state = 'IDLE'; } } else { if (clawGame.attempts >= 10) { container.classList.remove('claw-cursor'); startConversation([{who:'机器', text:'*咔哒* (机器故障，吐出了一个小熊)'}, {who:'老板', text:'哎呀这破机器...算了，这只小熊送你了！快拿走！'}]); lastGameState='ROAM'; missionStage = 5; } else { clawGame.state = 'IDLE'; } } } }
+    }
+    
+    // ==========================================
+    // 模拟体感切水果 (60秒 爽快版)
+    // ==========================================
+    function initSlicerGame() {
+        document.getElementById('dialog').style.display = 'none';
+        container.classList.add('game-cursor'); // 隐藏鼠标
+        slicerGame = {
+            timeLeft: 60, // 60秒
+            score: 0,
+            objects: [],
+            trail: [],
+            spawnTimer: 0,
+            difficulty: 1,
+            particles: []
+        };
+    }
+
+    function updateSlicer() {
+        // 1. 倒计时
+        slicerGame.timeLeft -= 1/60;
+        let progress = 1 - (slicerGame.timeLeft / 60);
+        
+        // 2. 爽快曲线优化：前期慢，后期狂暴
+        // 难度系数从 0.8 到 3.0
+        slicerGame.difficulty = 0.8 + progress * 2.2; 
+        
+        if (slicerGame.timeLeft <= 0) {
+            container.classList.remove('game-cursor');
+            let bonus = Math.floor(slicerGame.score / 10); 
+            money += bonus;
+            startConversation([
+                {who:'店长', text:`牛啊！60秒切了${slicerGame.score}分！`}, 
+                {who:'店长', text:`这是给你的奖金${bonus}元。顺路把这碗沙拉送去【幸福小区】！`}
+            ]); 
+            lastGameState='ROAM'; missionStage = 8;
+            return;
+        }
+
+        // 3. 生成物品
+        slicerGame.spawnTimer++;
+        // 生成频率随难度增加
+        if (slicerGame.spawnTimer > (50 / slicerGame.difficulty)) {
+            // 炸弹出现概率：前期0%，后期最高30%
+            let bombChance = (progress < 0.3) ? 0 : (progress * 0.3);
+            let isBomb = Math.random() < bombChance;
+            let type = isBomb ? '💣' : ['🍎','🍌','🍉','🥦','🥕'][Math.floor(Math.random()*5)];
+            
+            slicerGame.objects.push({
+                x: Math.random() * 600 + 100, 
+                y: 460, 
+                vx: (Math.random() - 0.5) * 6, 
+                vy: -(Math.random() * 6 + 10 + slicerGame.difficulty), // 速度变快
+                type: isBomb ? 'bomb' : 'fruit',
+                emoji: type,
+                rot: 0,
+                vRot: (Math.random()-0.5)*0.2
+            });
+            slicerGame.spawnTimer = 0;
+        }
+
+        // 4. 更新物品
+        for (let i = slicerGame.objects.length - 1; i >= 0; i--) {
+            let obj = slicerGame.objects[i];
+            obj.x += obj.vx;
+            obj.y += obj.vy;
+            obj.vy += 0.25; // 重力稍小一点，让它飞一会儿
+            obj.rot += obj.vRot;
+
+            if (obj.y > 500) {
+                slicerGame.objects.splice(i, 1);
+                continue;
+            }
+
+            // 碰撞检测 (加大判定范围)
+            let dist = Math.hypot(mouseX - obj.x, mouseY - obj.y);
+            if (dist < 60) { // 判定半径 60
+                if (obj.type === 'bomb') {
+                    slicerGame.score -= 10;
+                    container.style.transform = `translate(${Math.random()*10-5}px, ${Math.random()*10-5}px)`;
+                    setTimeout(() => container.style.transform = 'none', 100);
+                } else {
+                    slicerGame.score += 10;
+                    for(let p=0; p<8; p++) { // 更多粒子
+                        slicerGame.particles.push({
+                            x: obj.x, y: obj.y,
+                            vx: (Math.random()-0.5)*12, vy: (Math.random()-0.5)*12,
+                            life: 25, color: ['#ffeb3b', '#ff9800', '#f44336', '#4caf50'][Math.floor(Math.random()*4)]
+                        });
+                    }
+                }
+                slicerGame.objects.splice(i, 1);
+            }
+        }
+
+        // 5. 更新粒子
+        for(let i=slicerGame.particles.length-1; i>=0; i--) {
+            let p = slicerGame.particles[i];
+            p.x += p.vx; p.y += p.vy; p.vy += 0.5; p.life--; // 粒子也有重力
+            if(p.life<=0) slicerGame.particles.splice(i,1);
+        }
+
+        // 6. 更新刀光
+        slicerGame.trail.push({x: mouseX, y: mouseY, life: 10});
+        for(let i=slicerGame.trail.length-1; i>=0; i--) {
+            slicerGame.trail[i].life--;
+            if(slicerGame.trail[i].life <= 0) slicerGame.trail.splice(i,1);
+        }
+    }
+
+    function updateUI() { document.getElementById('money').innerText = money; let texts = ["无", "去【老乡鸡】取餐", "快速送往【超市】!", "去【花店】帮小B取花", "去【娃娃机】抓玩偶", "送往【情侣家】(帮小B圆谎)", "去【Superbowl】", "切水果中...", "送往【小区】", "完成"]; document.getElementById('mission').innerText = texts[missionStage] || "自由活动"; }
+    function shouldShowMarker(id) { if (id === 'chicken' && missionStage === 1) return true; if (id === 'mart' && missionStage === 2) return true; if (id === 'flower_shop' && missionStage === 3) return true; if (id === 'claw_shop' && missionStage === 4) return true; if (id === 'couple_home' && missionStage === 5) return true; if (id === 'superbowl' && missionStage === 6) return true; if (id === 'community' && missionStage === 8) return true; return false; }
+
+    function draw() { ctx.clearRect(0, 0, canvas.width, canvas.height); drawScene(); if (gameState === 'MINIGAME_CLAW') drawClawGame(); else if (gameState === 'MINIGAME_COOK') drawSlicerGame(); }
+    function drawScene() {
+        if (assets.sky && assets.sky.complete && assets.sky.naturalWidth > 0) { let skyW = assets.sky.naturalWidth * SCALE; let skyH = assets.sky.naturalHeight * SCALE; let skyParallaxX = (cameraX * 0.1) % skyW; for (let i = -skyParallaxX; i < 800; i += skyW) { ctx.drawImage(assets.sky, i, 50, skyW, skyH); } } else { ctx.fillStyle = "#87CEEB"; ctx.fillRect(0,0,800,450); }
+        if (assets.cloud && assets.cloud.complete && assets.cloud.naturalWidth > 0) { let cloudW = assets.cloud.naturalWidth * SCALE; let cloudH = assets.cloud.naturalHeight * SCALE; let cloudParallaxX = (cameraX * 0.5) % cloudW; for (let i = -cloudParallaxX; i < 800; i += cloudW) { ctx.drawImage(assets.cloud, i, 50, cloudW, cloudH); } }
+        ctx.save(); ctx.translate(-cameraX, 0);
+        if (assets.street && assets.street.complete && assets.street.naturalWidth > 0) { let w = assets.street.naturalWidth * SCALE; let renderLimit = MAP_LIMIT + 1000; for(let i = 0; i < renderLimit; i += w) { ctx.drawImage(assets.street, i, PLAYER_Y_BASE - 40, w, 120); } } else { ctx.fillStyle = '#555'; ctx.fillRect(0, BUILDING_Y_BASE, MAP_LIMIT+1000, 150); }
+        streetObjects.forEach(obj => { let img = assets[obj.id]; if (img && img.complete && img.naturalWidth > 0) { let drawY = BUILDING_Y_BASE - obj.h; ctx.drawImage(img, obj.x, drawY, obj.w, obj.h); if (gameState === 'ROAM' && shouldShowMarker(obj.id)) { ctx.fillStyle = '#FFD700'; ctx.font = '24px Arial'; let bounce = Math.sin(Date.now() / 200) * 5; ctx.fillText('▼', obj.x + obj.w/2 - 10, drawY - 15 + bounce); } } else { ctx.fillStyle = 'rgba(255,0,0,0.5)'; ctx.fillRect(obj.x, BUILDING_Y_BASE - 50, 50, 50); } });
+        if (assets.me1 && assets.me1.complete && assets.me1.naturalWidth > 0) { let pW = assets.me1.naturalWidth * SCALE; let pH = assets.me1.naturalHeight * SCALE; let pY = PLAYER_Y_BASE - pH; if (keys['KeyA']) { ctx.save(); ctx.scale(-1, 1); ctx.drawImage(assets.me1, -player.x - pW, pY, pW, pH); ctx.restore(); } else { ctx.drawImage(assets.me1, player.x, pY, pW, pH); } } else { ctx.fillStyle = 'yellow'; ctx.fillRect(player.x, 280, 50, 80); }
+        ctx.restore();
+    }
+    function drawClawGame() { 
+        ctx.fillStyle = '#1a0b2e'; ctx.fillRect(0,0,800,450); 
+        ctx.strokeStyle = 'rgba(255, 0, 255, 0.2)'; ctx.lineWidth = 1; for(let i=0; i<800; i+=40) { ctx.beginPath(); ctx.moveTo(i,0); ctx.lineTo(i,450); ctx.stroke(); } for(let i=0; i<450; i+=40) { ctx.beginPath(); ctx.moveTo(0,i); ctx.lineTo(800,i); ctx.stroke(); }
+        ctx.strokeStyle = '#ff00ff'; ctx.lineWidth = 5; ctx.shadowBlur = 20; ctx.shadowColor = '#ff00ff'; ctx.strokeRect(50, 60, 700, 340); ctx.shadowBlur = 0; 
+        ctx.fillStyle = '#00ffff'; ctx.font = '24px Silkscreen'; ctx.fillText('PIXEL CLAW', 320, 40);
+        ctx.fillStyle = '#fff'; ctx.font = '16px Silkscreen'; ctx.fillText(`COST: $2`, 60, 40); ctx.fillText(`TRY: ${10 - clawGame.attempts}/10`, 180, 40); ctx.fillText(`TARGET: 🧸`, 650, 40);
+        ctx.font = '30px Arial'; clawGame.prizes.forEach(p => { ctx.fillText(p.type, p.x - 15, p.y); });
+        ctx.strokeStyle = '#ddd'; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(clawGame.clawX, 60); ctx.lineTo(clawGame.clawX, clawGame.clawY); ctx.stroke();
+        ctx.fillStyle = '#ff00ff'; ctx.fillRect(clawGame.clawX-20, clawGame.clawY, 40, 20); ctx.strokeStyle = '#fff';
+        if (clawGame.state === 'GRABBING' || clawGame.grabbedItem) { ctx.beginPath(); ctx.moveTo(clawGame.clawX-20, clawGame.clawY+20); ctx.lineTo(clawGame.clawX, clawGame.clawY+40); ctx.stroke(); ctx.beginPath(); ctx.moveTo(clawGame.clawX+20, clawGame.clawY+20); ctx.lineTo(clawGame.clawX, clawGame.clawY+40); ctx.stroke(); } else { ctx.beginPath(); ctx.moveTo(clawGame.clawX-20, clawGame.clawY+20); ctx.lineTo(clawGame.clawX-30, clawGame.clawY+50); ctx.stroke(); ctx.beginPath(); ctx.moveTo(clawGame.clawX+20, clawGame.clawY+20); ctx.lineTo(clawGame.clawX+30, clawGame.clawY+50); ctx.stroke(); }
+    }
+
+    // --- 体感切水果绘制 ---
+    function drawSlicerGame() {
+        // 背景
+        ctx.fillStyle = '#fff8e1'; ctx.fillRect(0,0,800,450);
+        
+        // 刀光轨迹 (更炫酷)
+        if (slicerGame.trail.length > 1) {
+            ctx.beginPath();
+            ctx.strokeStyle = `rgba(0, 255, 255, 0.8)`;
+            ctx.lineWidth = 8;
+            ctx.lineCap = 'round';
+            for (let i = 0; i < slicerGame.trail.length - 1; i++) {
+                let p1 = slicerGame.trail[i];
+                let p2 = slicerGame.trail[i+1];
+                ctx.moveTo(p1.x, p1.y);
+                ctx.lineTo(p2.x, p2.y);
+            }
+            ctx.stroke();
+        }
+
+        // 水果 & 炸弹 (大字体)
+        ctx.font = '80px Arial'; // 80px 巨型 Emoji
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        slicerGame.objects.forEach(obj => {
+            ctx.save();
+            ctx.translate(obj.x, obj.y);
+            ctx.rotate(obj.rot);
+            ctx.fillText(obj.emoji, 0, 0);
+            ctx.restore();
+        });
+
+        // 粒子特效
+        slicerGame.particles.forEach(p => {
+            ctx.fillStyle = p.color;
+            ctx.beginPath(); ctx.arc(p.x, p.y, p.life/3, 0, Math.PI*2); ctx.fill();
+        });
+
+        // UI
+        ctx.fillStyle = '#ffb74d';
+        ctx.font = 'bold 60px ZCOOL KuaiLe';
+        ctx.textAlign = 'left';
+        ctx.fillText(slicerGame.score, 30, 70);
+
+        ctx.fillStyle = '#333';
+        ctx.font = '24px ZCOOL KuaiLe';
+        ctx.fillText(`⏰ ${Math.ceil(slicerGame.timeLeft)}s`, 30, 110);
+    }
+
+    loadAssets();
+</script>
+</body>
+</html>
